@@ -4,6 +4,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.models.department import Department
 from app.models.researcher import Researcher
 from app.schemas.researcher import (
     ResearcherCreate,
@@ -52,7 +53,8 @@ def create_researcher(
     payload: ResearcherCreate,
     db: Session = Depends(get_db),
 ):
-    researcher = Researcher(**payload.model_dump())
+    researcher = Researcher(**payload.model_dump(exclude={"department_ids"}))
+    researcher.departments = _departments(db, payload.department_ids)
 
     db.add(researcher)
 
@@ -87,6 +89,11 @@ def update_researcher(
         )
 
     changes = payload.model_dump(exclude_unset=True)
+    if "department_ids" in changes:
+        department_ids = changes.pop("department_ids")
+        if department_ids is None:
+            raise HTTPException(status_code=422, detail="department_ids cannot be null")
+        researcher.departments = _departments(db, department_ids)
 
     for field, value in changes.items():
         if value is None and field != "orcid":
@@ -127,3 +134,10 @@ def delete_researcher(
 
     db.delete(researcher)
     db.commit()
+
+
+def _departments(db: Session, ids: list[int]) -> list[Department]:
+    departments = db.scalars(select(Department).where(Department.id.in_(set(ids)))).all()
+    if len(departments) != len(set(ids)):
+        raise HTTPException(status_code=422, detail="Department not found")
+    return list(departments)

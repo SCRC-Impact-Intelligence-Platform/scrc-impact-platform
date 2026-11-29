@@ -1,7 +1,8 @@
 from sqlalchemy import Boolean, Index, String, Unicode, text
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
+from app.models.department import Department, researcher_departments
 
 
 class Researcher(Base):
@@ -35,3 +36,11 @@ class Researcher(Base):
         default=True,
         nullable=False,
     )
+
+    departments: Mapped[list[Department]] = relationship(
+        secondary=researcher_departments, order_by=Department.name, lazy="selectin"
+    )
+
+    @property
+    def department_ids(self) -> list[int]:
+        return [d.id for d in self.departments]
