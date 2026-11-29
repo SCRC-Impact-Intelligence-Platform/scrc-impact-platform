@@ -9,7 +9,13 @@ import {
   primaryButton,
   secondaryButton,
 } from '../features/directory/DirectoryUI'
-import { researcherName, researchersApi, resourcesApi } from '../features/directory/api'
+import {
+  departmentsApi,
+  departmentsKey,
+  researcherName,
+  researchersApi,
+  resourcesApi,
+} from '../features/directory/api'
 import { pubmedUrl, type Publication } from '../features/publications/api'
 import {
   type AttributedPublication,
@@ -241,16 +247,24 @@ export default function ReportsPage() {
         : null
       : { start: chosen.start, end: chosen.end }
   const [resourceId, setResourceId] = useState<number | null>(null)
-  const params: ReportParams | null = period && { reportType, period, resourceId }
+  const [departmentId, setDepartmentId] = useState<number | null>(null)
+  const params: ReportParams | null = period && { reportType, period, resourceId, departmentId }
 
   // The report only runs when "Generate Report" is pressed, not on every select change.
   const [generated, setGenerated] = useState<ReportParams | null>(null)
   const report = useQuery({
-    queryKey: ['reports', generated?.period.start, generated?.period.end, generated?.resourceId],
+    queryKey: [
+      'reports',
+      generated?.period.start,
+      generated?.period.end,
+      generated?.resourceId,
+      generated?.departmentId,
+    ],
     queryFn: () => reportsApi.get(generated!),
     enabled: generated !== null,
   })
   const researchers = useQuery({ queryKey: ['researchers'], queryFn: researchersApi.list })
+  const departments = useQuery({ queryKey: departmentsKey, queryFn: departmentsApi.list })
   const resources = useQuery({ queryKey: ['resources'], queryFn: resourcesApi.list })
   const nameFor = (id: number | null) => researcherName(researchers.data, id)
   const sortedResources = [...(resources.data ?? [])].sort((a, b) => a.name.localeCompare(b.name))
@@ -270,7 +284,8 @@ export default function ReportsPage() {
           const same =
             generated &&
             keyOf(generated.period) === keyOf(params.period) &&
-            generated.resourceId === params.resourceId
+            generated.resourceId === params.resourceId &&
+            generated.departmentId === params.departmentId
           // Same filters again: refetch so newly verified publications show up.
           if (same) void report.refetch()
           setGenerated(params)
@@ -349,9 +364,17 @@ export default function ReportsPage() {
         )}
         <label className={fieldLabel}>
           <span className="block">Department</span>
-          {/* Researchers have no department yet, so there is nothing to filter by. */}
-          <select className={selectClass} defaultValue="">
+          <select
+            className={selectClass}
+            value={departmentId ?? ''}
+            onChange={(e) => setDepartmentId(e.target.value ? Number(e.target.value) : null)}
+          >
             <option value="">All Departments</option>
+            {departments.data?.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name}
+              </option>
+            ))}
           </select>
         </label>
         <label className={fieldLabel}>
@@ -411,6 +434,7 @@ export default function ReportsPage() {
             </h2>
             {report.data && (
               <p className="muted mt-1 text-sm">
+                {report.data.department_name && <>Department: {report.data.department_name} · </>}
                 {report.data.resource_name && <>Resource: {report.data.resource_name} · </>}
                 {hasVerified(generated.reportType)
                   ? plural(report.data.publications.length, 'verified publication')

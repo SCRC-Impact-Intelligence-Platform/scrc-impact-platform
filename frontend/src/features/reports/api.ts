@@ -28,6 +28,9 @@ export type Report = {
   /** The resource filter, when one was applied. */
   resource_id: number | null
   resource_name: string | null
+  /** The department filter, when one was applied. */
+  department_id: number | null
+  department_name: string | null
   publications: Publication[]
   /** Verified publications dated only by a year the period covers in part; can't be placed. */
   undated_publications: Publication[]
@@ -105,11 +108,13 @@ export type ReportParams = {
   reportType: ReportType
   period: ReportingPeriod
   resourceId: number | null
+  departmentId: number | null
 }
 
-const reportQuery = ({ period, resourceId }: ReportParams) => {
+const reportQuery = ({ period, resourceId, departmentId }: ReportParams) => {
   const query = new URLSearchParams({ start: period.start, end: period.end })
   if (resourceId !== null) query.set('resource_id', String(resourceId))
+  if (departmentId !== null) query.set('department_id', String(departmentId))
   return query
 }
 
