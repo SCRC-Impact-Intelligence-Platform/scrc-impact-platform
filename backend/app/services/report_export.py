@@ -98,6 +98,8 @@ def build_pdf(report: dict, report_type: ReportType = ReportType.BOTH) -> bytes:
     from weasyprint import HTML
 
     label = escape(report["period_label"])
+    if report["department_name"]:
+        label += f" &middot; Department: {escape(report['department_name'])}"
     if report["resource_name"]:
         label += f" &middot; Resource: {escape(report['resource_name'])}"
     title = escape(REPORT_TITLES[report_type])

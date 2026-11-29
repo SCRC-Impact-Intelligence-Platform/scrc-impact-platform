@@ -34,6 +34,9 @@ class ReportResponse(BaseModel):
     # The resource filter, when one was applied.
     resource_id: int | None
     resource_name: str | None
+    # The department filter, when one was applied.
+    department_id: int | None
+    department_name: str | None
     publications: list[PublicationResponse]
     # CONFIRMED publications dated only by a year the period covers in part; can't be placed.
     undated_publications: list[PublicationResponse]
