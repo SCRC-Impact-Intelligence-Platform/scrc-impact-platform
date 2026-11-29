@@ -138,6 +138,23 @@ def _attributed_counts(db: Session, filters: list) -> tuple[int, int]:
     return total, grants
 
 
+def department_names(db: Session, publications: list[Publication]) -> dict[int, str]:
+    """Each finding researcher's departments, as "A, B" sorted by name (researchers with none are left out)."""
+    ids = {p.first_discovered_researcher_id for p in publications} - {None}
+    if not ids:
+        return {}
+    rows = db.execute(
+        select(researcher_departments.c.researcher_id, Department.name)
+        .join(Department, Department.id == researcher_departments.c.department_id)
+        .where(researcher_departments.c.researcher_id.in_(ids))
+        .order_by(Department.name)
+    ).all()
+    result: dict[int, list[str]] = {}
+    for researcher_id, name in rows:
+        result.setdefault(researcher_id, []).append(name)
+    return {researcher_id: ", ".join(names) for researcher_id, names in result.items()}
+
+
 def researcher_names(db: Session, publications: list[Publication]) -> dict[int, str]:
     ids = {p.first_discovered_researcher_id for p in publications} - {None}
     if not ids:
