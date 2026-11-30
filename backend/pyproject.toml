@@ -22,6 +22,10 @@ where = ["."]
 include = ["app*"]
 
 [project.optional-dependencies]
+# Microsoft SQL Server driver; also needs the system "ODBC Driver 18 for SQL Server".
+mssql = [
+    "pyodbc>=5.1,<6",
+]
 dev = [
     "httpx2",
 ]

@@ -6,9 +6,10 @@ from dotenv import load_dotenv
 # Local settings; explicit environment variables take precedence.
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
+from sqlalchemy import text
 
-from app.database import Base, engine
+from app.database import engine, init_db
 from app.models.researcher import Researcher
 from app.api.researchers import router as researchers_router
 from app.models.resource import Resource
@@ -23,7 +24,7 @@ from app.models.publication_resource import PublicationResource  # noqa: F401
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    Base.metadata.create_all(bind=engine)
+    init_db()
     yield
 
 
@@ -42,4 +43,15 @@ app.include_router(attributions_router)
 
 @app.get("/")
 def health_check():
+    return {"status": "ok"}
+
+
+@app.get("/health/db")
+def database_health_check():
+    """Readiness check: confirms the database is reachable."""
+    try:
+        with engine.connect() as conn:
+            conn.execute(text("SELECT 1"))
+    except Exception:
+        raise HTTPException(status_code=503, detail="database unavailable")
     return {"status": "ok"}
