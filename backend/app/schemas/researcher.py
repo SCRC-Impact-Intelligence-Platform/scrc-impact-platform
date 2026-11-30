@@ -30,3 +30,9 @@ class ResearcherResponse(BaseModel):
     orcid: str | None
     email: EmailStr
     is_active: bool
+
+
+class ResearcherImportResponse(BaseModel):
+    created: int
+    updated: int
+    skipped: int

@@ -137,3 +137,26 @@ This synchronizes responses from SENT form batches.
 Alternatively, trigger the same sync through Swagger (`POST /forms/sync`).
 
 Use `python -m app.sync_forms_cli --help` to view CLI usage.
+
+## Import Researchers (CSV)
+
+On the Researchers page, upload a UTF-8 CSV with columns `name,email,orcid`.
+Email is required; ORCID is optional (`N/A` or blank).
+
+Emails are matched case-insensitively.
+
+- New email → create researcher (`created`).
+- Existing email with no stored ORCID, and the CSV row has one → fill in the
+  ORCID only (`updated`). Name, email and active status are left unchanged.
+- Any other existing email → leave unchanged (`skipped`). A stored ORCID is
+  never overwritten or cleared.
+
+Repeated emails in one file are treated the same way, so a later row can fill
+in an ORCID that an earlier row left blank. Importing the same file again
+changes nothing. The import is all-or-nothing: an invalid row returns 422, and
+an ORCID already used by another researcher returns 409. In both cases no rows
+are saved.
+
+Example: [researchers.csv](examples/researchers.csv)
+
+API: `POST /researchers/import`.
