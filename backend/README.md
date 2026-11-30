@@ -45,6 +45,10 @@ again does not duplicate publications or reset their review status.
 python -m unittest discover -s tests -v
 ```
 
+These use in-memory SQLite. The SQL Server integration tests
+(`tests/test_mssql_integration.py`) are skipped unless `TEST_MSSQL_URL` is set; see
+"SQL Server integration tests" in the root README.
+
 ### View imported records
 
 Start the API (`python -m uvicorn app.main:app --reload`) and inspect
