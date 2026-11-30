@@ -55,7 +55,7 @@ def report_data(
     # A subquery, not a literal id list: SQL Server allows at most 2100 bound parameters.
     resources = _attributions(db, in_period.with_only_columns(P.id))
     attributed = [p for p in publications if p.id in resources]
-    attributed_total, grant_attributed_total = _attributed_counts(db, filters)
+    attributed_total, grant_attributed_total = attributed_counts(db, filters)
     return {
         "start": period.start,
         "end": period.end,
@@ -118,7 +118,7 @@ def _filters(resource: Resource | None, department: Department | None) -> list:
     return filters
 
 
-def _attributed_counts(db: Session, filters: list) -> tuple[int, int]:
+def attributed_counts(db: Session, filters: list) -> tuple[int, int]:
     """All-time CONFIRMED publications attributed to any resource, and to a grant (FUNDING).
 
     ``filters`` (from ``_filters``) narrow the publications counted.
