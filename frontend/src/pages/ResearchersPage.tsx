@@ -29,7 +29,9 @@ export default function ResearchersPage() {
     mutationFn: async (file: File) => researchersApi.importCsv(await file.text()),
     onSuccess: async (result) => {
       await queryClient.invalidateQueries({ queryKey: key })
-      setImportMessage(`Imported: ${result.created} new, ${result.skipped} skipped.`)
+      setImportMessage(
+        `Imported: ${result.created} new, ${result.updated} updated (ORCID added), ${result.skipped} skipped.`,
+      )
       setImportFile(null)
       setError(null)
     },
@@ -101,8 +103,9 @@ export default function ResearchersPage() {
       <div className="panel space-y-3 p-5">
         <h2 className="font-semibold text-slate-900">Import researchers from CSV</h2>
         <p className="text-sm text-slate-600">
-          Columns: name, email, orcid. Email is required; ORCID is optional. Existing emails are
-          skipped without changes; new emails are added.
+          Columns: name, email, orcid. Email is required; ORCID is optional. New emails are added.
+          For existing emails, a missing ORCID is filled in from the CSV; names, emails, active
+          status and existing ORCIDs are never changed.
         </p>
         <div className="flex flex-wrap items-center gap-3">
           <input

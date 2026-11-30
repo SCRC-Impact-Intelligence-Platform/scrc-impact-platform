@@ -7,7 +7,7 @@ export type Researcher = {
   email: string
   is_active: boolean
 }
-export type ResearcherImportResult = { created: number; skipped: number }
+export type ResearcherImportResult = { created: number; updated: number; skipped: number }
 export type ResourceType = 'EQUIPMENT' | 'FUNDING' | 'SERVICE'
 export type Resource = { id: number; name: string; type: ResourceType; is_active: boolean }
 export type ResearcherCreate = { name: string; orcid: string | null; email: string }

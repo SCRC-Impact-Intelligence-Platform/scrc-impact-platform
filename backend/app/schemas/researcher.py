@@ -34,4 +34,5 @@ class ResearcherResponse(BaseModel):
 
 class ResearcherImportResponse(BaseModel):
     created: int
+    updated: int
     skipped: int

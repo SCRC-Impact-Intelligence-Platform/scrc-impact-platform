@@ -1,4 +1,8 @@
-"""Import researcher CSV records using email as the sole matching key."""
+"""Import researcher CSV records using email as the sole matching key.
+
+Existing researchers are never overwritten; the only change an import may make
+to one is filling in a missing ORCID.
+"""
 
 import csv
 import io
@@ -18,6 +22,7 @@ EMPTY_ORCID = {"", "n/a", "na", "none", "null"}
 @dataclass
 class ImportResult:
     created: int = 0
+    updated: int = 0
     skipped: int = 0
 
 
@@ -58,10 +63,16 @@ def import_researchers(db: Session, content: str) -> ImportResult:
     result = ImportResult()
     for record in records:
         email = str(record.email).casefold()
-        # Email already exists: skip the entire row without modifying the researcher.
-        # This also skips repeated emails within the same CSV upload.
+        # Email already exists (in the database or earlier in this CSV): the only
+        # permitted change is filling a missing ORCID. Name, email, active status
+        # and any stored ORCID are never overwritten.
         if email in by_email:
-            result.skipped += 1
+            researcher = by_email[email]
+            if researcher.orcid is None and record.orcid is not None:
+                researcher.orcid = record.orcid
+                result.updated += 1
+            else:
+                result.skipped += 1
             continue
 
         researcher = Researcher(name=record.name, email=email, orcid=record.orcid)
@@ -69,5 +80,7 @@ def import_researchers(db: Session, content: str) -> ImportResult:
         by_email[email] = researcher
         result.created += 1
 
+    # One commit: an ORCID uniqueness violation raises IntegrityError here and the
+    # caller rolls back the whole import.
     db.commit()
     return result
