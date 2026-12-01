@@ -3,5 +3,10 @@
 **/*.egg-info
 **/*.db
 **/.env
+**/.env.*
+!**/.env.example
 .git
 **/.secrets
+**/node_modules
+**/dist
+**/.DS_Store

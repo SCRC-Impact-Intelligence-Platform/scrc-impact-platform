@@ -35,3 +35,9 @@ class ResearcherResponse(BaseModel):
     email: EmailStr
     is_active: bool
     department_ids: list[int]
+
+
+class ResearcherImportResponse(BaseModel):
+    created: int
+    updated: int
+    skipped: int

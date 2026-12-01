@@ -12,7 +12,7 @@ class Resource(Base):
     )
 
     name: Mapped[str] = mapped_column(
-        Unicode(255),
+        Unicode(255),  # NVARCHAR on SQL Server
         unique=True,
         nullable=False,
     )

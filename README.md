@@ -25,25 +25,76 @@ Open the frontend at <http://127.0.0.1:5173> and the API docs at <http://127.0.0
 
 ## Database
 
-The backend uses SQLite, stored in `backend/local.db` by default. Set
-`DATABASE_URL` to use a different file (see `backend/.env.example`).
+The backend reads `DATABASE_URL` (environment variable, or `backend/.env`):
 
-SQL Server support is parked on the `parked/mssql-database` branch.
+- **SQLite (default):** with no `DATABASE_URL`, data is stored in `backend/local.db`.
+  Used for quick local development; the unit tests use in-memory SQLite.
+- **Microsoft SQL Server:** the target database for deployment. Use the local
+  Docker instance below for development and integration testing.
 
-### Local stack (backend + frontend in Docker)
+### Schema
+
+There are no migrations. On startup, the API and the discovery CLI call
+`init_db()`, which runs SQLAlchemy `create_all()` for every model registered in
+`app/models/__init__.py`. This creates missing tables but never changes or drops
+existing ones. After a model change, an existing development database has to be
+recreated. Never do that to a database holding real data.
+
+### Local SQL Server (Docker)
+
+Requires Docker Desktop. SQL Server only ships `linux/amd64` images, so on Apple
+Silicon Docker Desktop runs it under Rosetta emulation (Settings → General →
+"Use Rosetta for x86_64/amd64 emulation on Apple Silicon").
 
 ```bash
-docker compose up --build        # UI: http://localhost:8080
-docker compose exec backend python -m app.cli   # run publication discovery
-docker compose down -v           # stop and wipe the local database
+cp .env.example .env                  # then set MSSQL_SA_PASSWORD (letters and digits)
+docker compose up -d mssql            # SQL Server on 127.0.0.1:14333, database scrc_impact
+docker compose up -d --build backend  # API on http://127.0.0.1:18000 (docs: /docs)
+docker compose up -d --build          # also the UI on http://127.0.0.1:18080
+curl http://127.0.0.1:18000/health/db # 200 when the database is reachable, else 503
+docker compose exec backend python -m app.cli    # run publication discovery
+docker compose stop                   # stop; data is kept
 ```
 
-`GET /health/db` returns 503 when the database is unreachable.
+The Compose project is `scrc-impact`. Its data lives in the Docker volume
+`scrc-impact_mssql-data`, and all ports are bound to `127.0.0.1` (override them in
+`.env`). `docker compose down -v` **deletes that volume and all its data**; only
+use it on a disposable development database.
 
-### Schema (development)
+To run the backend natively against this server instead, install Microsoft's ODBC
+Driver 18 for SQL Server (macOS: `brew tap microsoft/mssql-release
+https://github.com/Microsoft/homebrew-mssql-release && HOMEBREW_ACCEPT_EULA=Y brew
+install msodbcsql18`), then `pip install -e ".[mssql]"`, and set in `backend/.env`:
 
-There are no migrations. The backend creates any missing tables from the
-SQLAlchemy models when it starts; it never changes or deletes existing tables.
-After changing a model, reset the local database so the tables are recreated:
-delete `backend/local.db`, or for the Docker stack run
-`docker compose down -v && docker compose up --build`.
+```bash
+DATABASE_URL=mssql+pyodbc://sa:<password>@127.0.0.1:14333/scrc_impact?driver=ODBC+Driver+18+for+SQL+Server&TrustServerCertificate=yes
+```
+
+`TrustServerCertificate=yes` is only for the local self-signed certificate. A
+deployed server should use a trusted certificate and a dedicated least-privilege
+login, not `sa`.
+
+### Reports
+
+`GET /reports` and `GET /reports/export?format=xlsx|pdf` build publication reports
+from the stored `publication_year`, `publication_month` and `publication_day`
+columns, which are parsed from PubMed dates when publications are saved. These
+columns were added with the Report Builder, so a development database created
+before it must be recreated (see "Schema").
+
+PDF export uses WeasyPrint, which needs the Pango libraries. The backend Docker
+image includes them; to run the backend natively on macOS, `brew install pango`.
+
+### SQL Server integration tests
+
+`backend/tests/test_mssql_integration.py` and `backend/tests/test_mssql_reports.py`
+run against a real SQL Server through pyodbc and are skipped unless `TEST_MSSQL_URL`
+is set. Each run creates its own `scrc_it_<random>` database and drops only that database. Google APIs are mocked.
+The easiest way is inside the backend image, which already has the ODBC driver:
+
+```bash
+docker compose up -d mssql
+docker compose build backend
+docker compose run --rm --no-deps -v "$PWD/backend:/srv/backend:ro" backend sh -c \
+  'pip install -q httpx && TEST_MSSQL_URL="$DATABASE_URL" python -m unittest discover -s tests -v'
+```
