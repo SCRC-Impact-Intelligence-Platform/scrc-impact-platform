@@ -20,7 +20,13 @@ _SENT_BATCHES = [FormBatchState.SENT, FormBatchState.COMPLETED]
 
 def dashboard_data(db: Session) -> dict:
     totals = _totals(db)
-    return {"totals": totals, "responses": _responses(db), "pipeline": _pipeline(db, totals)}
+    return {
+        "totals": totals,
+        "responses": _responses(db),
+        "pipeline": _pipeline(db, totals),
+        "actions": _actions(db),
+        "recent_publications": _recent(db),
+    }
 
 
 def _count_if(condition):
@@ -56,6 +62,44 @@ def _pipeline(db: Session, totals: dict) -> dict:
         "confirmed": totals["verified_publications"],
         "attributed": totals["attributed_publications"],
     }
+
+
+def _actions(db: Session) -> dict:
+    status, state = Publication.status, FormBatch.state
+    needs_review, unsure, not_sent, awaiting_reply = db.execute(
+        select(*(_count_if(status == s) for s in (
+            PublicationStatus.NEEDS_REVIEW, PublicationStatus.UNSURE, PublicationStatus.PENDING, PublicationStatus.SENT,
+        ))).select_from(Publication)
+    ).one()
+    forms_ready, forms_failed = db.execute(
+        select(_count_if(state == FormBatchState.READY), _count_if(state == FormBatchState.FAILED)).select_from(FormBatch)
+    ).one()
+    return {
+        "needs_review": needs_review,
+        "unsure": unsure,
+        "not_sent": not_sent,
+        "awaiting_reply": awaiting_reply,
+        "forms_ready": forms_ready,
+        "forms_failed": forms_failed,
+    }
+
+
+def _recent(db: Session, limit: int = 5) -> list[Publication]:
+    """Verified publications by PubMed date, newest first; those with no readable year are left out."""
+    P = Publication
+    return db.scalars(
+        select(P)
+        .where(P.status == PublicationStatus.CONFIRMED, P.publication_year.is_not(None))
+        .order_by(
+            P.publication_year.desc(),
+            # A missing month or day sorts after the dated ones in its year or month.
+            # CASE is portable (no NULLS LAST on SQL Server).
+            case((P.publication_month.is_(None), 0), else_=P.publication_month).desc(),
+            case((P.publication_day.is_(None), 0), else_=P.publication_day).desc(),
+            P.id.desc(),
+        )
+        .limit(limit)
+    ).all()
 
 
 def _responses(db: Session) -> dict:

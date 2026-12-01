@@ -16,6 +16,7 @@ from app.models.publication import Publication
 from app.models.publication_resource import PublicationResource
 from app.models.researcher import Researcher
 from app.models.resource import Resource
+from app.services.pubdates import date_parts
 
 
 class DashboardTests(unittest.TestCase):
@@ -38,8 +39,9 @@ class DashboardTests(unittest.TestCase):
         self.db.close()
         self.engine.dispose()
 
-    def publication(self, status, *resources):
-        p = Publication(pmid=str(self.db.query(Publication).count() + 1), title="T", authors=[], status=status)
+    def publication(self, status, *resources, title="T", date=None):
+        p = Publication(pmid=str(self.db.query(Publication).count() + 1), title=title, authors=[], status=status,
+                        publication_date=date, **date_parts(date))
         self.db.add(p)
         self.db.flush()
         self.db.add_all(PublicationResource(publication_id=p.id, resource_id=r.id, criticality="MINOR")
@@ -55,6 +57,8 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(body["responses"],
                          {"invitations_sent": 0, "invitations_answered": 0, "average_response_days": None})
         self.assertEqual(body["pipeline"], {"discovered": 0, "sent": 0, "answered": 0, "confirmed": 0, "attributed": 0})
+        self.assertEqual(set(body["actions"].values()), {0})
+        self.assertEqual(body["recent_publications"], [])
 
     def test_totals(self):
         microscope = Resource(name="Microscope", type="EQUIPMENT")
@@ -104,6 +108,27 @@ class DashboardTests(unittest.TestCase):
         self.db.commit()
         self.assertEqual(self.client.get("/dashboard").json()["responses"],
                          {"invitations_sent": 4, "invitations_answered": 3, "average_response_days": 6.0})
+
+    def test_actions(self):
+        for status in ["NEEDS_REVIEW", "NEEDS_REVIEW", "UNSURE", "PENDING", "PENDING", "PENDING", "SENT", "CONFIRMED"]:
+            self.publication(status)
+        self.db.add_all(FormBatch(state=state) for state in ["READY", "READY", "FAILED", "SENT", "CREATING"])
+        self.db.commit()
+        self.assertEqual(self.client.get("/dashboard").json()["actions"], {
+            "needs_review": 2, "unsure": 1, "not_sent": 3, "awaiting_reply": 1, "forms_ready": 2, "forms_failed": 1,
+        })
+
+    def test_recent_publications(self):
+        for title, date in [
+            ("2025 Dec 31", "2025 Dec 31"), ("2026", "2026"), ("2026 Mar", "2026 Mar"),
+            ("2026 Mar 2", "2026 Mar 2"), ("2026 Jan 9", "2026 Jan 9"), ("2026 Mar 20", "2026 Mar 20"),
+            ("no date", None),
+        ]:
+            self.publication("CONFIRMED", title=title, date=date)
+        self.publication("PENDING", title="unverified", date="2027 Jan 1")
+        titles = [p["title"] for p in self.client.get("/dashboard").json()["recent_publications"]]
+        # Newest first; a missing day or month sorts after the dated ones; only five.
+        self.assertEqual(titles, ["2026 Mar 20", "2026 Mar 2", "2026 Mar", "2026 Jan 9", "2026"])
 
 
 if __name__ == "__main__":
