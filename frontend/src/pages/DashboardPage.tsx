@@ -15,6 +15,7 @@ import {
 import { PageHeader } from '../components/common/PageHeader'
 import { dashboardApi, dashboardKey, type DashboardTotals } from '../features/dashboard/api'
 import { Feedback, secondaryButton } from '../features/directory/DirectoryUI'
+import { PendingActions, Pipeline, ResponseRates } from '../features/dashboard/VerificationPanels'
 
 const STATS: { key: keyof DashboardTotals; label: string; icon: LucideIcon; tone: string }[] = [
   {
@@ -58,7 +59,9 @@ const STATS: { key: keyof DashboardTotals; label: string; icon: LucideIcon; tone
 const timeFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
 export default function DashboardPage() {
-  const dashboard = useQuery({ queryKey: dashboardKey, queryFn: dashboardApi.get })
+  // Refetched on every visit (cached figures show meanwhile): other pages change these counts
+  // without telling the dashboard, and the app-wide 60s staleTime would otherwise hide that.
+  const dashboard = useQuery({ queryKey: dashboardKey, queryFn: dashboardApi.get, staleTime: 0 })
   return (
     <section className="space-y-6">
       <PageHeader
@@ -113,6 +116,13 @@ export default function DashboardPage() {
           </div>
         ))}
       </div>
+      {dashboard.data && (
+        <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
+          <ResponseRates responses={dashboard.data.responses} pipeline={dashboard.data.pipeline} />
+          <Pipeline pipeline={dashboard.data.pipeline} />
+          <PendingActions actions={dashboard.data.actions} />
+        </div>
+      )}
     </section>
   )
 }
