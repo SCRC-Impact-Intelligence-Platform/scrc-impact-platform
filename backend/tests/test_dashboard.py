@@ -1,6 +1,7 @@
 """Dashboard: all-time figures."""
 
 import unittest
+from datetime import datetime
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -10,6 +11,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.api.dashboard import router
 from app.database import Base, get_db
+from app.models.forms import FormBatch, SyncedFormResponse
 from app.models.publication import Publication
 from app.models.publication_resource import PublicationResource
 from app.models.researcher import Researcher
@@ -45,10 +47,14 @@ class DashboardTests(unittest.TestCase):
         self.db.commit()
 
     def test_empty(self):
-        self.assertEqual(self.client.get("/dashboard").json()["totals"], {
+        body = self.client.get("/dashboard").json()
+        self.assertEqual(body["totals"], {
             "attributed_publications": 0, "grant_attributed_publications": 0, "verified_publications": 0,
             "discovered_publications": 0, "active_researchers": 0, "active_resources": 0,
         })
+        self.assertEqual(body["responses"],
+                         {"invitations_sent": 0, "invitations_answered": 0, "average_response_days": None})
+        self.assertEqual(body["pipeline"], {"discovered": 0, "sent": 0, "answered": 0, "confirmed": 0, "attributed": 0})
 
     def test_totals(self):
         microscope = Resource(name="Microscope", type="EQUIPMENT")
@@ -68,6 +74,36 @@ class DashboardTests(unittest.TestCase):
             "attributed_publications": 2, "grant_attributed_publications": 1, "verified_publications": 3,
             "discovered_publications": 5, "active_researchers": 1, "active_resources": 2,
         })
+
+    def test_pipeline(self):
+        microscope = Resource(name="Microscope", type="EQUIPMENT")
+        self.db.add(microscope)
+        self.db.flush()
+        for status in ["PENDING", "PENDING", "SENT", "REJECTED", "UNSURE", "NEEDS_REVIEW", "CONFIRMED"]:
+            self.publication(status)
+        self.publication("CONFIRMED", microscope)
+        self.assertEqual(self.client.get("/dashboard").json()["pipeline"],
+                         {"discovered": 8, "sent": 6, "answered": 5, "confirmed": 2, "attributed": 1})
+
+    def test_responses(self):
+        def batch(state, sent_at=None, answered_at=None):
+            b = FormBatch(state=state, invitation_sent_at=sent_at)
+            self.db.add(b)
+            self.db.flush()
+            if answered_at:
+                self.db.add(SyncedFormResponse(batch_id=b.id, google_response_id=f"r{b.id}", processed_at=answered_at))
+
+        batch("COMPLETED", datetime(2026, 3, 1, 9), datetime(2026, 3, 4, 9))  # 3 days
+        batch("COMPLETED", datetime(2026, 3, 1, 9), datetime(2026, 3, 10, 9))  # 9 days
+        # Marked sent by hand: counts as answered, but has no invitation time to measure from.
+        batch("COMPLETED", None, datetime(2026, 3, 2))
+        batch("SENT", datetime(2026, 3, 1))
+        # Never sent: not in the response rate.
+        batch("READY")
+        batch("FAILED")
+        self.db.commit()
+        self.assertEqual(self.client.get("/dashboard").json()["responses"],
+                         {"invitations_sent": 4, "invitations_answered": 3, "average_response_days": 6.0})
 
 
 if __name__ == "__main__":
