@@ -52,6 +52,7 @@ docker compose up -d mssql            # SQL Server on 127.0.0.1:14333, database 
 docker compose up -d --build backend  # API on http://127.0.0.1:18000 (docs: /docs)
 docker compose up -d --build          # also the UI on http://127.0.0.1:18080
 curl http://127.0.0.1:18000/health/db # 200 when the database is reachable, else 503
+docker compose exec backend python -m app.cli    # run publication discovery
 docker compose stop                   # stop; data is kept
 ```
 
@@ -73,11 +74,22 @@ DATABASE_URL=mssql+pyodbc://sa:<password>@127.0.0.1:14333/scrc_impact?driver=ODB
 deployed server should use a trusted certificate and a dedicated least-privilege
 login, not `sa`.
 
+### Reports
+
+`GET /reports` and `GET /reports/export?format=xlsx|pdf` build publication reports
+from the stored `publication_year`, `publication_month` and `publication_day`
+columns, which are parsed from PubMed dates when publications are saved. These
+columns were added with the Report Builder, so a development database created
+before it must be recreated (see "Schema").
+
+PDF export uses WeasyPrint, which needs the Pango libraries. The backend Docker
+image includes them; to run the backend natively on macOS, `brew install pango`.
+
 ### SQL Server integration tests
 
-`backend/tests/test_mssql_integration.py` runs against a real SQL Server through
-pyodbc and is skipped unless `TEST_MSSQL_URL` is set. Each run creates its own
-`scrc_it_<random>` database and drops only that database. Google APIs are mocked.
+`backend/tests/test_mssql_integration.py` and `backend/tests/test_mssql_reports.py`
+run against a real SQL Server through pyodbc and are skipped unless `TEST_MSSQL_URL`
+is set. Each run creates its own `scrc_it_<random>` database and drops only that database. Google APIs are mocked.
 The easiest way is inside the backend image, which already has the ODBC driver:
 
 ```bash

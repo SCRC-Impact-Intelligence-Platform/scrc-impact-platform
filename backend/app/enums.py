@@ -34,3 +34,10 @@ class ResourceType(StrEnum):
 class PublicationConfidence(StrEnum):
     HIGH = "HIGH"
     LOW = "LOW"
+
+
+class ReportType(StrEnum):
+    """Which publication lists a report export contains."""
+    ATTRIBUTED = "ATTRIBUTED"
+    VERIFIED = "VERIFIED"
+    BOTH = "BOTH"
