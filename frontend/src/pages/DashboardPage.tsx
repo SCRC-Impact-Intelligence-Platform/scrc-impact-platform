@@ -15,6 +15,7 @@ import {
 import { PageHeader } from '../components/common/PageHeader'
 import { dashboardApi, dashboardKey, type DashboardTotals } from '../features/dashboard/api'
 import { Feedback, secondaryButton } from '../features/directory/DirectoryUI'
+import { RecentPublications, ResourceImpact } from '../features/dashboard/ImpactPanels'
 import { PendingActions, Pipeline, ResponseRates } from '../features/dashboard/VerificationPanels'
 
 const STATS: { key: keyof DashboardTotals; label: string; icon: LucideIcon; tone: string }[] = [
@@ -123,6 +124,10 @@ export default function DashboardPage() {
           <PendingActions actions={dashboard.data.actions} />
         </div>
       )}
+      <div className="grid gap-4 xl:grid-cols-[3fr_2fr]">
+        <ResourceImpact />
+        {dashboard.data && <RecentPublications publications={dashboard.data.recent_publications} />}
+      </div>
     </section>
   )
 }

@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import {
   AlertTriangle,
@@ -11,18 +10,10 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import type { DashboardActions, DashboardPipeline, DashboardResponses } from './api'
+import { Panel } from './Panel'
 
 /** Whole-number percentage, or null when there is nothing to divide by. */
 const percent = (part: number, whole: number) => (whole ? Math.round((part / whole) * 100) : null)
-
-function Panel({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className="panel p-5 sm:p-6">
-      <h2 className="font-semibold text-[#102c49]">{title}</h2>
-      {children}
-    </div>
-  )
-}
 
 function Ring({ value, label, detail }: { value: number | null; label: string; detail: string }) {
   const radius = 42
