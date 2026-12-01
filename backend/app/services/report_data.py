@@ -123,8 +123,13 @@ def _attributed_counts(db: Session, resource: Resource | None = None) -> tuple[i
     return total, grants
 
 
+_IN_BATCH = 1000  # SQL Server allows at most 2100 bound parameters per statement.
+
+
 def researcher_names(db: Session, publications: list[Publication]) -> dict[int, str]:
-    ids = {p.first_discovered_researcher_id for p in publications} - {None}
-    if not ids:
-        return {}
-    return dict(db.execute(select(Researcher.id, Researcher.name).where(Researcher.id.in_(ids))).all())
+    ids = sorted({p.first_discovered_researcher_id for p in publications} - {None})
+    names: dict[int, str] = {}
+    for start in range(0, len(ids), _IN_BATCH):
+        batch = ids[start:start + _IN_BATCH]
+        names.update(db.execute(select(Researcher.id, Researcher.name).where(Researcher.id.in_(batch))).all())
+    return names

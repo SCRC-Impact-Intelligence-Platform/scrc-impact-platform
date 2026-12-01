@@ -6,7 +6,8 @@ from app.database import Base
 
 class Researcher(Base):
     __tablename__ = "researchers"
-    # Filtered so SQL Server allows many researchers without an ORCID.
+    # Filtered so SQL Server allows many researchers without an ORCID (a plain UNIQUE
+    # constraint there treats NULLs as equal). SQLite unique indexes already ignore NULLs.
     __table_args__ = (
         Index("uq_researchers_orcid", "orcid", unique=True, mssql_where=text("orcid IS NOT NULL")),
     )
@@ -16,12 +17,13 @@ class Researcher(Base):
     )
 
     name: Mapped[str] = mapped_column(
-        Unicode(255),
+        Unicode(255),  # NVARCHAR on SQL Server
         nullable=False,
     )
 
     email: Mapped[str] = mapped_column(
         String(320),
+        unique=True,
         nullable=False,
     )
 
