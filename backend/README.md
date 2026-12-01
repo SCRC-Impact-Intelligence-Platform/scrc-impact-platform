@@ -162,6 +162,10 @@ Emails are matched case-insensitively.
 - Any other existing email → leave unchanged (`skipped`). A stored ORCID is
   never overwritten or cleared.
 
+The CSV has no department column. An import never changes department
+memberships, and new researchers start with none; assign departments on the
+Researchers page or with `department_ids` on `PATCH /researchers/{id}`.
+
 Repeated emails in one file are treated the same way, so a later row can fill
 in an ORCID that an earlier row left blank. Importing the same file again
 changes nothing. The import is all-or-nothing: an invalid row returns 422, and

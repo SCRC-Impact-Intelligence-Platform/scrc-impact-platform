@@ -4,6 +4,7 @@ from sqlalchemy import Select, and_, case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.enums import PublicationStatus, ResourceType
+from app.models.department import Department, researcher_departments
 from app.models.publication import Publication
 from app.models.publication_resource import PublicationResource
 from app.models.researcher import Researcher
@@ -11,7 +12,9 @@ from app.models.resource import Resource
 from app.services.periods import MonthRange
 
 
-def report_data(db: Session, period: MonthRange, resource: Resource | None = None) -> dict:
+def report_data(
+    db: Session, period: MonthRange, resource: Resource | None = None, department: Department | None = None
+) -> dict:
     """Verified (CONFIRMED) publications whose PubMed date falls in a range of months.
 
     Uses the stored date parts (a date range counts in the month it starts in).
@@ -22,11 +25,11 @@ def report_data(db: Session, period: MonthRange, resource: Resource | None = Non
     returned as ``no_date_publications`` on every report.
 
     With a ``resource``, every list and count only covers publications attributed to it.
+    With a ``department``, only publications found for researchers in that department.
     """
     P = Publication
-    confirmed = select(P).where(P.status == PublicationStatus.CONFIRMED)
-    if resource is not None:
-        confirmed = confirmed.where(P.id.in_(_attributed_to(resource)))
+    filters = _filters(resource, department)
+    confirmed = select(P).where(P.status == PublicationStatus.CONFIRMED, *filters)
     month_index = P.publication_year * 12 + P.publication_month - 1
     full_years = period.full_years()
     partial_years = sorted(set(period.touched_years()) - set(full_years))
@@ -52,13 +55,15 @@ def report_data(db: Session, period: MonthRange, resource: Resource | None = Non
     # A subquery, not a literal id list: SQL Server allows at most 2100 bound parameters.
     resources = _attributions(db, in_period.with_only_columns(P.id))
     attributed = [p for p in publications if p.id in resources]
-    attributed_total, grant_attributed_total = _attributed_counts(db, resource)
+    attributed_total, grant_attributed_total = _attributed_counts(db, filters)
     return {
         "start": period.start,
         "end": period.end,
         "period_label": period.label(),
         "resource_id": resource.id if resource else None,
         "resource_name": resource.name if resource else None,
+        "department_id": department.id if department else None,
+        "department_name": department.name if department else None,
         "publications": publications,
         "undated_publications": undated,
         "no_date_publications": no_date,
@@ -97,14 +102,26 @@ def _attributions(db: Session, publication_ids: Select) -> dict[int, list[dict]]
     return result
 
 
-def _attributed_to(resource: Resource) -> Select:
-    return select(PublicationResource.publication_id).where(PublicationResource.resource_id == resource.id)
+def _filters(resource: Resource | None, department: Department | None) -> list:
+    """Conditions on Publication for the report's resource and department filters."""
+    filters = []
+    if resource is not None:
+        filters.append(Publication.id.in_(
+            select(PublicationResource.publication_id).where(PublicationResource.resource_id == resource.id)
+        ))
+    if department is not None:
+        # The researcher whose search found the publication; it is the only researcher link stored.
+        filters.append(Publication.first_discovered_researcher_id.in_(
+            select(researcher_departments.c.researcher_id)
+            .where(researcher_departments.c.department_id == department.id)
+        ))
+    return filters
 
 
-def _attributed_counts(db: Session, resource: Resource | None = None) -> tuple[int, int]:
+def _attributed_counts(db: Session, filters: list) -> tuple[int, int]:
     """All-time CONFIRMED publications attributed to any resource, and to a grant (FUNDING).
 
-    With a ``resource``, only publications attributed to that resource are counted.
+    ``filters`` (from ``_filters``) narrow the publications counted.
     """
     publication_id = PublicationResource.publication_id
     query = (
@@ -115,10 +132,8 @@ def _attributed_counts(db: Session, resource: Resource | None = None) -> tuple[i
         .select_from(PublicationResource)
         .join(Resource, Resource.id == PublicationResource.resource_id)
         .join(Publication, Publication.id == publication_id)
-        .where(Publication.status == PublicationStatus.CONFIRMED)
+        .where(Publication.status == PublicationStatus.CONFIRMED, *filters)
     )
-    if resource is not None:
-        query = query.where(Publication.id.in_(_attributed_to(resource)))
     total, grants = db.execute(query).one()
     return total, grants
 

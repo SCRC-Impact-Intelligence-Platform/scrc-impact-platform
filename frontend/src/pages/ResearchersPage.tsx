@@ -2,7 +2,13 @@ import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Pencil, Plus, Trash2, Upload } from 'lucide-react'
 import { PageHeader } from '../components/common/PageHeader'
-import { researchersApi, type Researcher } from '../features/directory/api'
+import {
+  departmentsApi,
+  departmentsKey,
+  researchersApi,
+  type Researcher,
+} from '../features/directory/api'
+import { DepartmentsPanel } from '../features/directory/DepartmentsPanel'
 import {
   Dialog,
   Feedback,
@@ -13,12 +19,15 @@ import {
 } from '../features/directory/DirectoryUI'
 
 const key = ['researchers'] as const
-const blank = { name: '', orcid: '', email: '', is_active: true }
+const blank = { name: '', orcid: '', email: '', is_active: true, department_ids: [] as number[] }
 type Draft = typeof blank
 
 export default function ResearchersPage() {
   const queryClient = useQueryClient()
   const query = useQuery({ queryKey: key, queryFn: researchersApi.list })
+  const departments = useQuery({ queryKey: departmentsKey, queryFn: departmentsApi.list })
+  const departmentName = (id: number) =>
+    departments.data?.find((d) => d.id === id)?.name ?? `Department #${id}`
   const [editing, setEditing] = useState<Researcher | null>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
   const [deleting, setDeleting] = useState<Researcher | null>(null)
@@ -45,11 +54,13 @@ export default function ResearchersPage() {
             email: value.email.trim(),
             orcid: value.orcid.trim() || null,
             is_active: value.is_active,
+            department_ids: value.department_ids,
           })
         : researchersApi.create({
             name: value.name.trim(),
             orcid: value.orcid.trim() || null,
             email: value.email.trim(),
+            department_ids: value.department_ids,
           }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: key })
@@ -78,15 +89,16 @@ export default function ResearchersPage() {
       orcid: item.orcid ?? '',
       email: item.email,
       is_active: item.is_active,
+      department_ids: item.department_ids,
     })
     setError(null)
   }
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    if (draft) {
-      setError(null)
-      save.mutate(draft)
-    }
+    if (!draft) return
+    const named = draft.name.trim() !== ''
+    setError(named ? null : 'Enter a name.')
+    if (named) save.mutate(draft)
   }
   return (
     <section className="space-y-6">
@@ -100,12 +112,13 @@ export default function ResearchersPage() {
           </button>
         }
       />
+      <DepartmentsPanel />
       <div className="panel space-y-3 p-5">
         <h2 className="font-semibold text-slate-900">Import researchers from CSV</h2>
         <p className="text-sm text-slate-600">
           Columns: name, email, orcid. Email is required; ORCID is optional. New emails are added.
           For existing emails, a missing ORCID is filled in from the CSV; names, emails, active
-          status and existing ORCIDs are never changed.
+          status, existing ORCIDs and department memberships are never changed.
         </p>
         <div className="flex flex-wrap items-center gap-3">
           <input
@@ -158,6 +171,7 @@ export default function ResearchersPage() {
                   <th className="px-5 py-4">Name</th>
                   <th className="px-5 py-4">ORCID</th>
                   <th className="px-5 py-4">Email</th>
+                  <th className="px-5 py-4">Departments</th>
                   <th className="px-5 py-4">Status</th>
                   <th className="px-5 py-4 text-right">Actions</th>
                 </tr>
@@ -170,6 +184,22 @@ export default function ResearchersPage() {
                       {item.orcid ?? 'Not provided'}
                     </td>
                     <td className="px-5 py-4 text-slate-600">{item.email}</td>
+                    <td className="px-5 py-4">
+                      {item.department_ids.length === 0 ? (
+                        <span className="text-slate-400">None</span>
+                      ) : (
+                        <span className="flex flex-wrap gap-1">
+                          {item.department_ids.map((id) => (
+                            <span
+                              key={id}
+                              className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-700"
+                            >
+                              {departmentName(id)}
+                            </span>
+                          ))}
+                        </span>
+                      )}
+                    </td>
                     <td className="px-5 py-4">
                       <StatusBadge active={item.is_active} />
                     </td>
@@ -245,6 +275,34 @@ export default function ResearchersPage() {
                 onChange={(e) => setDraft({ ...draft, email: e.target.value })}
               />
             </label>
+            <fieldset className="space-y-1.5">
+              <legend className="text-sm font-medium">Departments</legend>
+              {departments.data?.length ? (
+                <div className="grid max-h-40 gap-1.5 overflow-y-auto sm:grid-cols-2">
+                  {departments.data.map((d) => (
+                    <label key={d.id} className="flex items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={draft.department_ids.includes(d.id)}
+                        onChange={(e) =>
+                          setDraft({
+                            ...draft,
+                            department_ids: e.target.checked
+                              ? [...draft.department_ids, d.id]
+                              : draft.department_ids.filter((id) => id !== d.id),
+                          })
+                        }
+                      />
+                      {d.name}
+                    </label>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-slate-500">
+                  No departments yet. Add them in the Departments panel.
+                </p>
+              )}
+            </fieldset>
             {editing && (
               <label className="flex items-center gap-2 text-sm">
                 <input

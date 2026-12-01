@@ -6,16 +6,25 @@ export type Researcher = {
   orcid: string | null
   email: string
   is_active: boolean
+  department_ids: number[]
 }
+export type Department = { id: number; name: string }
 export type ResearcherImportResult = { created: number; updated: number; skipped: number }
 export type ResourceType = 'EQUIPMENT' | 'FUNDING' | 'SERVICE'
 export type Resource = { id: number; name: string; type: ResourceType; is_active: boolean }
-export type ResearcherCreate = { name: string; orcid: string | null; email: string }
+export type ResearcherCreate = {
+  name: string
+  orcid: string | null
+  email: string
+  department_ids: number[]
+}
 export type ResearcherUpdate = {
   name?: string
   email?: string
   orcid?: string | null
   is_active?: boolean
+  /** Replaces the researcher's departments. */
+  department_ids?: number[]
 }
 export type ResourceCreate = { name: string; type: ResourceType }
 export type ResourceUpdate = { name?: string; type?: ResourceType; is_active?: boolean }
@@ -41,6 +50,16 @@ export const researchersApi = {
   update: (id: number, payload: ResearcherUpdate) =>
     mutation<Researcher>('PATCH', `/researchers/${id}`, payload),
   remove: (id: number) => mutation<void>('DELETE', `/researchers/${id}`),
+}
+
+export const departmentsKey = ['departments'] as const
+
+export const departmentsApi = {
+  list: () => apiRequest<Department[]>('/departments'),
+  create: (name: string) => mutation<Department>('POST', '/departments', { name }),
+  rename: (id: number, name: string) =>
+    mutation<Department>('PATCH', `/departments/${id}`, { name }),
+  remove: (id: number) => mutation<void>('DELETE', `/departments/${id}`),
 }
 
 export const resourcesApi = {

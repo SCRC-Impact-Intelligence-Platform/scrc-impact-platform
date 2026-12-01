@@ -13,8 +13,10 @@ from sqlalchemy.pool import StaticPool
 
 from app.api.reports import router
 from app.database import Base, get_db
+from app.models.department import Department
 from app.models.publication import Publication
 from app.models.publication_resource import PublicationResource
+from app.models.researcher import Researcher
 from app.models.resource import Resource
 from app.services.citations import format_citations
 from app.services.periods import MonthRange
@@ -67,7 +69,7 @@ def _pub(pmid, date, status="CONFIRMED"):
     return Publication(pmid=pmid, title=pmid, authors=[], status=status, publication_date=date, **date_parts(date))
 
 
-class QuarterlyReportEndpointTests(unittest.TestCase):
+class ReportEndpointTests(unittest.TestCase):
     def setUp(self):
         self.engine = create_engine(
             "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
@@ -174,6 +176,40 @@ class QuarterlyReportEndpointTests(unittest.TestCase):
         self.assertEqual([p["pmid"] for p in equipment["publications"]], ["1", "9"])
         # "1" is also attributed to the grant, so it counts as grant-attributed.
         self.assertEqual(equipment["attribution_summary"]["grant_attributed_total"], 1)
+
+    def test_department_filter(self):
+        with Session(self.engine) as db:
+            biology, chemistry = Department(name="Biology"), Department(name="Chemistry")
+            a = Researcher(name="A", email="a@uci.edu", departments=[biology, chemistry])
+            b = Researcher(name="B", email="b@uci.edu", departments=[chemistry])
+            db.add_all([a, b])
+            db.flush()
+            for pmid, researcher in (("1", a), ("9", a), ("2", b), ("4", b)):
+                db.scalar(select(Publication).where(Publication.pmid == pmid)).first_discovered_researcher_id = researcher.id
+            db.commit()
+            ids = {d.name: d.id for d in (biology, chemistry)}
+
+        def report(**params):
+            query = "&".join(f"{k}={v}" for k, v in params.items())
+            response = self.client.get(f"/reports?start=2026-01&end=2026-03&{query}")
+            self.assertEqual(response.status_code, 200, response.text)
+            return response.json()
+
+        body = report(department_id=ids["Biology"])
+        self.assertEqual((body["department_id"], body["department_name"]), (ids["Biology"], "Biology"))
+        self.assertEqual([p["pmid"] for p in body["publications"]], ["1", "9"])
+        self.assertEqual(body["undated_publications"], [])
+        self.assertEqual(body["attribution_summary"]["attributed_total"], 2)  # "1", "9"
+        # A researcher in two departments counts in both.
+        chemistry_body = report(department_id=ids["Chemistry"])
+        self.assertEqual([p["pmid"] for p in chemistry_body["publications"]], ["2", "1", "9"])
+        self.assertEqual(chemistry_body["attribution_summary"]["attributed_total"], 3)  # "1", "9", "4"
+        both = report(department_id=ids["Chemistry"], resource_id=2)
+        self.assertEqual([p["pmid"] for p in both["publications"]], ["1"])
+        self.assertEqual(both["attribution_summary"]["attributed_total"], 2)  # "1", "4"
+        self.assertEqual(self.client.get("/reports?start=2026-01&end=2026-03&department_id=999").status_code, 404)
+        export = self.client.get(f"/reports/export?start=2026-01&end=2026-03&format=pdf&department_id={ids['Biology']}")
+        self.assertEqual(export.status_code, 200)
 
     def test_unknown_resource_404(self):
         self.assertEqual(self.client.get("/reports?start=2026-01&end=2026-03&resource_id=999").status_code, 404)

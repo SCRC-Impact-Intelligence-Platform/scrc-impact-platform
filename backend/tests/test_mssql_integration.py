@@ -30,6 +30,7 @@ TEST_MSSQL_URL = os.environ.get("TEST_MSSQL_URL")
 TABLES = {
     "researchers", "resources", "publications", "publication_resources",
     "form_batches", "form_questions", "synced_form_responses",
+    "departments", "researcher_departments",
 }
 ORCID_A = "0000-0002-8203-8891"
 ORCID_B = "0000-0001-5109-3700"
@@ -93,7 +94,7 @@ class SqlServerIntegrationTests(unittest.TestCase):
         with self.engine.connect() as conn:
             self.assertIn("Microsoft SQL Server", conn.scalar(text("SELECT @@VERSION")))
 
-    def test_init_db_creates_all_seven_tables_and_is_idempotent(self):
+    def test_init_db_creates_all_nine_tables_and_is_idempotent(self):
         self.assertEqual(set(inspect(self.engine).get_table_names()), TABLES)
         init_db(self.engine)  # second run: no error, nothing changed
         self.assertEqual(set(inspect(self.engine).get_table_names()), TABLES)

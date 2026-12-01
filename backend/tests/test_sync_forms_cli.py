@@ -20,7 +20,7 @@ class SyncFormsCliTests(unittest.TestCase):
             {
                 "researchers", "resources", "publications",
                 "publication_resources", "form_batches", "form_questions",
-                "synced_form_responses",
+                "synced_form_responses", "departments", "researcher_departments",
             },
         )
         engine = create_engine("sqlite:///:memory:")
