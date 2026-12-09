@@ -22,9 +22,11 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app import cli, sync_forms_cli
+from app.api.dashboard import router as dashboard_router
 from app.database import Base, get_db, init_db, make_engine
 from app.enums import FormBatchState
-from app.models import FormBatch, Publication, Researcher, Resource
+from app.models import FormBatch, Publication, PublicationResource, Researcher, Resource, SyncedFormResponse
+from app.services.pubdates import date_parts
 
 TEST_MSSQL_URL = os.environ.get("TEST_MSSQL_URL")
 TABLES = {
@@ -247,6 +249,66 @@ class SqlServerIntegrationTests(unittest.TestCase):
         responses.assert_called_once_with("sent-form")
         result = printed.call_args.args[0]
         self.assertEqual((result["batches"], result["failed"]), (1, []))
+
+    # --- PR #10: dashboard ---------------------------------------------------------------
+
+    def test_dashboard_metrics_and_response_times(self):
+        def at(day, hour=0):  # timezone-aware UTC, as the app writes them
+            return datetime(2026, 3, day, hour, tzinfo=timezone.utc)
+
+        with self.Session() as db:
+            microscope = Resource(name="Microscope", type="EQUIPMENT")
+            grant = Resource(name="R01 grant", type="FUNDING")
+            db.add_all([microscope, grant, Resource(name="Old core", type="SERVICE", is_active=False),
+                        Researcher(name="Núñez", email="a@example.org"),
+                        Researcher(name="B", email="b@example.org", is_active=False)])
+            db.flush()
+            pubs = {}
+            for pmid, status, date in [
+                ("1", "CONFIRMED", "2026 Mar 20"), ("2", "CONFIRMED", "2026 Mar"), ("3", "CONFIRMED", "2026"),
+                ("4", "CONFIRMED", None), ("5", "PENDING", "2027 Jan 1"), ("6", "SENT", None),
+                ("7", "NEEDS_REVIEW", None), ("8", "UNSURE", None), ("9", "REJECTED", None),
+            ]:
+                pubs[pmid] = Publication(pmid=pmid, title=f"Paper {pmid}", authors=[], status=status,
+                                         publication_date=date, **date_parts(date))
+            db.add_all(pubs.values())
+            db.flush()
+            db.add_all([PublicationResource(publication_id=pubs["1"].id, resource_id=microscope.id, criticality="MINOR"),
+                        PublicationResource(publication_id=pubs["1"].id, resource_id=grant.id, criticality="CRITICAL"),
+                        PublicationResource(publication_id=pubs["2"].id, resource_id=microscope.id, criticality="MINOR"),
+                        # Not CONFIRMED, so not counted as attributed.
+                        PublicationResource(publication_id=pubs["7"].id, resource_id=grant.id, criticality="MINOR")])
+
+            def batch(state, sent_at=None, *answered_at):
+                b = FormBatch(state=state.value, invitation_sent_at=sent_at)
+                db.add(b)
+                db.flush()
+                db.add_all(SyncedFormResponse(batch_id=b.id, google_response_id=f"r{b.id}-{i}", processed_at=t)
+                           for i, t in enumerate(answered_at))
+
+            batch(FormBatchState.COMPLETED, at(1, 9), at(3, 21), at(8))  # first answer after 2.5 days
+            batch(FormBatchState.COMPLETED, at(1, 9), at(5, 21))  # 4.5 days
+            batch(FormBatchState.COMPLETED, None, at(2))  # marked sent by hand: no time to measure from
+            batch(FormBatchState.SENT, at(4))  # awaiting a reply
+            batch(FormBatchState.READY)
+            batch(FormBatchState.FAILED)
+            db.commit()
+
+        with self.client(dashboard_router) as client:
+            response = client.get("/dashboard")
+        self.assertEqual(response.status_code, 200, response.text)
+        body = response.json()
+        self.assertEqual(body["totals"], {
+            "attributed_publications": 2, "grant_attributed_publications": 1, "verified_publications": 4,
+            "discovered_publications": 9, "active_researchers": 1, "active_resources": 2,
+        })
+        self.assertEqual(body["responses"],
+                         {"invitations_sent": 4, "invitations_answered": 3, "average_response_days": 3.5})
+        self.assertEqual(body["pipeline"], {"discovered": 9, "sent": 8, "answered": 7, "confirmed": 4, "attributed": 2})
+        self.assertEqual(body["actions"], {"needs_review": 1, "unsure": 1, "not_sent": 1, "awaiting_reply": 1,
+                                           "forms_ready": 1, "forms_failed": 1})
+        # Newest first, a missing month/day after the dated ones, undated and unverified left out.
+        self.assertEqual([p["pmid"] for p in body["recent_publications"]], ["1", "2", "3"])
 
 
 if __name__ == "__main__":
