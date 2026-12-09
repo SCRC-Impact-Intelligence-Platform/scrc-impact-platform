@@ -11,12 +11,12 @@ from app.services.citations import format_citations
 from app.services.report_data import is_grant
 
 _COLUMNS = (("#", 5), ("Title", 60), ("Authors", 40), ("Journal", 30), ("Date", 14),
-            ("Researcher", 24), ("PMID", 12), ("DOI", 28), ("Citation", 80))
+            ("Researcher", 24), ("Department", 28), ("PMID", 12), ("DOI", 28), ("Citation", 80))
 
 
 _EXCLUDED_COLUMNS = (("Reason", 45), ("Title", 60), ("Date", 18), ("PMID", 12))
 
-_ATTRIBUTED_COLUMNS = (("#", 5), ("Title", 60), ("Date", 14), ("PMID", 12),
+_ATTRIBUTED_COLUMNS = (("#", 5), ("Title", 60), ("Date", 14), ("Researcher", 24), ("Department", 28), ("PMID", 12),
                        ("Resources", 45), ("Grants", 35), ("Citation", 80))
 
 
@@ -48,7 +48,8 @@ def resource_label(resource: dict) -> str:
     return f"{resource['resource_name']} ({resource['criticality'].title()})"
 
 
-def build_xlsx(report: dict, researcher_names: dict[int, str]) -> bytes:
+def build_xlsx(report: dict, researcher_names: dict[int, str], departments: dict[int, str]) -> bytes:
+    """``researcher_names`` and ``departments`` are keyed by the finding researcher's id."""
     citations = format_citations(report["publications"])
     output = BytesIO()
     with xlsxwriter.Workbook(output, {"in_memory": True}) as workbook:
@@ -59,7 +60,8 @@ def build_xlsx(report: dict, researcher_names: dict[int, str]) -> bytes:
         for row, p in enumerate(report["publications"], start=1):
             sheet.write_number(row, 0, row)
             values = (p.title, ", ".join(p.authors), p.journal or "", p.publication_date or "",
-                      researcher_names.get(p.first_discovered_researcher_id, ""), p.pmid, p.doi or "",
+                      researcher_names.get(p.first_discovered_researcher_id, ""),
+                      departments.get(p.first_discovered_researcher_id, ""), p.pmid, p.doi or "",
                       citations[p.pmid])
             for column, value in enumerate(values, start=1):
                 # write_string, so a title starting with "=" can't become a formula.
@@ -70,7 +72,9 @@ def build_xlsx(report: dict, researcher_names: dict[int, str]) -> bytes:
         for row, item in enumerate(report["attributed_publications"], start=1):
             p, resources = item["publication"], item["resources"]
             attributed.write_number(row, 0, row)
-            values = (p.title, p.publication_date or "", p.pmid,
+            values = (p.title, p.publication_date or "",
+                      researcher_names.get(p.first_discovered_researcher_id, ""),
+                      departments.get(p.first_discovered_researcher_id, ""), p.pmid,
                       "; ".join(map(resource_label, resources)),
                       "; ".join(r["resource_name"] for r in resources if is_grant(r)), citations[p.pmid])
             for column, value in enumerate(values, start=1):

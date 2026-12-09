@@ -210,6 +210,13 @@ class ReportEndpointTests(unittest.TestCase):
         self.assertEqual(self.client.get("/reports?start=2026-01&end=2026-03&department_id=999").status_code, 404)
         export = self.client.get(f"/reports/export?start=2026-01&end=2026-03&format=pdf&department_id={ids['Biology']}")
         self.assertEqual(export.status_code, 200)
+        # The Excel file names each finding researcher's departments, sorted and joined.
+        export = self.client.get("/reports/export?start=2026-01&end=2026-03&format=xlsx")
+        with zipfile.ZipFile(BytesIO(export.content)) as workbook:
+            strings = workbook.read("xl/sharedStrings.xml").decode()
+        self.assertIn("<t>Department</t>", strings)
+        self.assertIn("<t>Biology, Chemistry</t>", strings)  # researcher A
+        self.assertIn("<t>Chemistry</t>", strings)  # researcher B
 
     def test_unknown_resource_404(self):
         self.assertEqual(self.client.get("/reports?start=2026-01&end=2026-03&resource_id=999").status_code, 404)

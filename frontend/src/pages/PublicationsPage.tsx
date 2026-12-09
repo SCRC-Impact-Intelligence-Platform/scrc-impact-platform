@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useSearchParams } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, BookOpen, ExternalLink, RefreshCw, Search, X } from 'lucide-react'
 import { PageHeader } from '../components/common/PageHeader'
 import { researchersApi } from '../features/directory/api'
@@ -191,7 +192,12 @@ function PublicationDetails({
 }
 
 export default function PublicationsPage() {
-  const [status, setStatus] = useState<PublicationStatus | ''>('PENDING')
+  // The starting filter can come from a link, e.g. the dashboard's /publications?status=NEEDS_REVIEW.
+  const [params] = useSearchParams()
+  const [status, setStatus] = useState<PublicationStatus | ''>(() => {
+    const linked = params.get('status')
+    return statuses.find((s) => s === linked) ?? 'PENDING'
+  })
   const [confidence, setConfidence] = useState<PublicationConfidence | ''>('')
   const [page, setPage] = useState(0)
   const [searchInput, setSearchInput] = useState('')

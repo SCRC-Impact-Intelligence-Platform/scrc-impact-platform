@@ -9,7 +9,7 @@ from app.models.department import Department
 from app.models.resource import Resource
 from app.schemas.report import ReportResponse
 from app.services.periods import MonthRange
-from app.services.report_data import report_data, researcher_names
+from app.services.report_data import department_names, report_data, researcher_names
 from app.services.report_export import build_pdf, build_xlsx
 
 router = APIRouter(prefix="/reports", tags=["Reports"])
@@ -53,7 +53,9 @@ def export_report(
     """The report as an Excel workbook (all lists) or a PDF (the lists ``report_type`` picks)."""
     data = report_data(db, period, _resource(db, resource_id), _department(db, department_id))
     if format == "xlsx":
-        content = build_xlsx(data, researcher_names(db, data["publications"]))
+        # Every attributed publication is also in "publications", so these cover both sheets.
+        found = data["publications"]
+        content = build_xlsx(data, researcher_names(db, found), department_names(db, found))
     else:
         content = build_pdf(data, report_type)
     filename = f"publications-{period.slug()}.{format}"

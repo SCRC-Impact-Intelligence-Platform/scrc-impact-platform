@@ -55,7 +55,7 @@ def report_data(
     # A subquery, not a literal id list: SQL Server allows at most 2100 bound parameters.
     resources = _attributions(db, in_period.with_only_columns(P.id))
     attributed = [p for p in publications if p.id in resources]
-    attributed_total, grant_attributed_total = _attributed_counts(db, filters)
+    attributed_total, grant_attributed_total = attributed_counts(db, filters)
     return {
         "start": period.start,
         "end": period.end,
@@ -118,7 +118,7 @@ def _filters(resource: Resource | None, department: Department | None) -> list:
     return filters
 
 
-def _attributed_counts(db: Session, filters: list) -> tuple[int, int]:
+def attributed_counts(db: Session, filters: list) -> tuple[int, int]:
     """All-time CONFIRMED publications attributed to any resource, and to a grant (FUNDING).
 
     ``filters`` (from ``_filters``) narrow the publications counted.
@@ -139,6 +139,24 @@ def _attributed_counts(db: Session, filters: list) -> tuple[int, int]:
 
 
 _IN_BATCH = 1000  # SQL Server allows at most 2100 bound parameters per statement.
+
+
+def department_names(db: Session, publications: list[Publication]) -> dict[int, str]:
+    """Each finding researcher's departments, as "A, B" sorted by name (researchers with none are left out)."""
+    ids = sorted({p.first_discovered_researcher_id for p in publications} - {None})
+    result: dict[int, list[str]] = {}
+    # Batched by researcher, so each researcher's departments come from one query, already sorted.
+    for start in range(0, len(ids), _IN_BATCH):
+        batch = ids[start:start + _IN_BATCH]
+        rows = db.execute(
+            select(researcher_departments.c.researcher_id, Department.name)
+            .join(Department, Department.id == researcher_departments.c.department_id)
+            .where(researcher_departments.c.researcher_id.in_(batch))
+            .order_by(Department.name)
+        ).all()
+        for researcher_id, name in rows:
+            result.setdefault(researcher_id, []).append(name)
+    return {researcher_id: ", ".join(names) for researcher_id, names in result.items()}
 
 
 def researcher_names(db: Session, publications: list[Publication]) -> dict[int, str]:

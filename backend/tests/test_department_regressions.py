@@ -3,10 +3,11 @@
 import unittest
 import zipfile
 from io import BytesIO
+from unittest.mock import patch
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, func, select
+from sqlalchemy import create_engine, event, func, select
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
@@ -15,6 +16,7 @@ from app.api.reports import router as reports_router
 from app.api.researchers import router as researchers_router
 from app.database import Base, get_db
 from app.models import Publication, PublicationResource, Resource, researcher_departments
+from app.services import report_data
 from app.services.pubdates import date_parts
 
 ORCID_A = "0000-0002-8203-8891"
@@ -153,6 +155,34 @@ class DepartmentRegressionTests(unittest.TestCase):
         self.seed_reports()
         with Session(self.engine) as db:
             self.assertEqual(db.scalar(select(func.count()).select_from(researcher_departments)), 2)
+
+    def test_export_names_are_batched_grouped_and_sorted(self):
+        """department_names/researcher_names split their IN lists (SQL Server: at most 2100 parameters)."""
+        zoology = self.post("/departments", {"name": "Zoology"})["id"]
+        anatomy = self.post("/departments", {"name": "Anatomy"})["id"]  # created after Zoology, sorts first
+        ids = [self.researcher("r1@example.org", [self.chemistry, self.biology])["id"],
+               self.researcher("r2@example.org", [])["id"],
+               self.researcher("r3@example.org", [self.biology])["id"],
+               self.researcher("r4@example.org", [zoology, anatomy])["id"],
+               self.researcher("r5@example.org", [anatomy])["id"]]
+        found = [Publication(pmid=str(i), first_discovered_researcher_id=r) for i, r in enumerate(ids + [None, ids[0]])]
+        statements = []
+        listen = lambda *args: statements.append(args[2])  # noqa: E731 - (conn, cursor, statement, ...)
+        event.listen(self.engine, "before_cursor_execute", listen)
+        try:
+            with patch.object(report_data, "_IN_BATCH", 2), Session(self.engine) as db:
+                departments = report_data.department_names(db, found)
+                names = report_data.researcher_names(db, found)
+        finally:
+            event.remove(self.engine, "before_cursor_execute", listen)
+        self.assertEqual(departments, {ids[0]: "Biology, Chemistry", ids[2]: "Biology",
+                                       ids[3]: "Anatomy, Zoology", ids[4]: "Anatomy"})
+        self.assertEqual(names, {r: f"r{n}" for n, r in enumerate(ids, start=1)})
+        # 5 distinct researchers in batches of 2: three queries each.
+        self.assertEqual(len(statements), 6)
+        with Session(self.engine) as db:
+            self.assertEqual(report_data.department_names(db, []), {})
+            self.assertEqual(report_data.department_names(db, [Publication(pmid="x")]), {})
 
 
 if __name__ == "__main__":

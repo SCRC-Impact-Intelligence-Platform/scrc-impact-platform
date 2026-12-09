@@ -131,7 +131,13 @@ function SummaryStats({ report, showVerified }: { report: Report; showVerified: 
 
 const criticalityLabel = (c: Criticality) => c.charAt(0) + c.slice(1).toLowerCase()
 
-function AttributedList({ items }: { items: AttributedPublication[] }) {
+function AttributedList({
+  items,
+  foundBy,
+}: {
+  items: AttributedPublication[]
+  foundBy: (id: number | null) => string
+}) {
   return (
     <div className="border-b border-slate-200">
       <h3 className="px-5 pt-4 text-sm font-semibold text-slate-900">
@@ -146,6 +152,9 @@ function AttributedList({ items }: { items: AttributedPublication[] }) {
           {items.map(({ publication: p, resources }) => (
             <li key={p.id} className="px-5 py-3 text-sm">
               <p className="font-medium text-slate-900">{p.title}</p>
+              <p className="mt-0.5 text-xs text-slate-500">
+                {foundBy(p.first_discovered_researcher_id)}
+              </p>
               <p className="mt-1 flex flex-wrap gap-1.5">
                 {resources.map((r) => (
                   <span
@@ -170,10 +179,10 @@ function AttributedList({ items }: { items: AttributedPublication[] }) {
 
 function VerifiedList({
   report,
-  nameFor,
+  foundBy,
 }: {
   report: Report
-  nameFor: (id: number | null) => string
+  foundBy: (id: number | null) => string
 }) {
   return (
     <>
@@ -201,7 +210,7 @@ function VerifiedList({
                 <p className="mt-1 text-slate-600">{p.authors.join(', ')}</p>
                 <p className="mt-1 text-xs text-slate-500">
                   {p.journal || 'Unknown journal'} · {p.publication_date} ·{' '}
-                  {nameFor(p.first_discovered_researcher_id)} ·{' '}
+                  {foundBy(p.first_discovered_researcher_id)} ·{' '}
                   <a
                     className="text-blue-700 underline underline-offset-2"
                     href={pubmedUrl(p.pmid)}
@@ -266,7 +275,14 @@ export default function ReportsPage() {
   const researchers = useQuery({ queryKey: ['researchers'], queryFn: researchersApi.list })
   const departments = useQuery({ queryKey: departmentsKey, queryFn: departmentsApi.list })
   const resources = useQuery({ queryKey: ['resources'], queryFn: resourcesApi.list })
-  const nameFor = (id: number | null) => researcherName(researchers.data, id)
+  // "Name (Dept, Dept)": the researcher whose search found the publication, which is what
+  // the department filter goes by.
+  const foundBy = (id: number | null) => {
+    const name = researcherName(researchers.data, id)
+    const ids = researchers.data?.find((r) => r.id === id)?.department_ids ?? []
+    const names = (departments.data ?? []).filter((d) => ids.includes(d.id)).map((d) => d.name)
+    return names.length ? `${name} (${names.join(', ')})` : name
+  }
   const sortedResources = [...(resources.data ?? [])].sort((a, b) => a.name.localeCompare(b.name))
   const typeTitle = (type: ReportType) => REPORT_TYPES.find((t) => t.value === type)!.title
 
@@ -459,11 +475,11 @@ export default function ReportsPage() {
                     report={report.data}
                     showVerified={generated.reportType === 'BOTH'}
                   />
-                  <AttributedList items={report.data.attributed_publications} />
+                  <AttributedList items={report.data.attributed_publications} foundBy={foundBy} />
                 </>
               )}
               {hasVerified(generated.reportType) && (
-                <VerifiedList report={report.data} nameFor={nameFor} />
+                <VerifiedList report={report.data} foundBy={foundBy} />
               )}
             </>
           )}
