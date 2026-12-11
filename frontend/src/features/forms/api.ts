@@ -17,6 +17,13 @@ export type FormCreated = {
   state: string
 }
 export type InvitationDraft = { to: string; subject: string; body: string }
+export type SyncSummary = {
+  batches: number
+  processed: number
+  skipped: number
+  invalid: number
+  failed: { batch_id: number; error: string }[]
+}
 
 export const formsApi = {
   list: () => apiRequest<FormBatch[]>('/forms'),
@@ -30,4 +37,11 @@ export const formsApi = {
       method: 'POST',
       body: JSON.stringify({ subject, body }),
     }),
+  /** For an invitation emailed outside the platform. */
+  markSent: (id: number) =>
+    apiRequest<{ state: string; publications: number }>(`/forms/${id}/mark-sent`, {
+      method: 'POST',
+    }),
+  /** Pull new Google Forms responses for every SENT batch. */
+  syncAll: () => apiRequest<SyncSummary>('/forms/sync', { method: 'POST' }),
 }

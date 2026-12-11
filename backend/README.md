@@ -117,7 +117,7 @@ backend/.secrets/google_token.json
 - The OAuth app is currently in External / Testing mode.
 - Google refresh tokens issued in this mode generally expire after 7 days for the Forms scopes.
 - Run `python -m app.google_auth` again if reauthorization is required.
-- Production authentication and credential management will be configured separately.
+- For a deployed server (shared account, a token that does not expire), see [deploy/README.md](../deploy/README.md).
 
 ## Three-question Verification and Criticality
 
@@ -145,7 +145,9 @@ python -m app.sync_forms_cli
 
 This synchronizes responses from SENT form batches.
 
-Alternatively, trigger the same sync through Swagger (`POST /forms/sync`).
+Alternatively, use **Sync responses now** on the Verification Forms page (`POST /forms/sync`).
+A deployed server runs this sync and PubMed discovery from cron (see
+[deploy/README.md](../deploy/README.md)).
 
 Use `python -m app.sync_forms_cli --help` to view CLI usage.
 

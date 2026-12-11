@@ -32,7 +32,7 @@ For Docker Compose, set `BACKEND_UPSTREAM=http://backend:8000` where `backend` i
 
 `nginx/default.conf.template` uses the standard Nginx container envsubst template mechanism, and both proxy layers strip the `/api` prefix.
 
-Configure HTTPS, network policy and correct upstream settings before production.
+For a full deployment (HTTPS, database, background jobs), see [deploy/README.md](../deploy/README.md).
 
 ## Researchers and Resources CRUD (local development)
 

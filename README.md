@@ -4,6 +4,7 @@ A UCI Stem Cell Research Center capstone platform for discovering research publi
 
 ## Documentation
 
+- [Deploying to a server (and the AWS stakeholder demo)](deploy/README.md)
 - [Backend setup, PubMed discovery, and Google OAuth](backend/README.md)
 - [Three-question verification, Criticality, Other, and Unsure](backend/FORM_CRITICALITY.md)
 - [SMTP email invitations and local testing](backend/EMAIL_WORKFLOW.md)

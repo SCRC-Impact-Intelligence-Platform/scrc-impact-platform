@@ -1,4 +1,6 @@
 """Forms management. Every route requires a signed-in admin (see main.py)."""
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -99,6 +101,10 @@ def mark_sent(batch_id: int, db: Session = Depends(get_db)):
         if publication.status != "PENDING":
             raise HTTPException(409, "Publication is no longer PENDING")
         publication.status = "SENT"
+    # The invitation was emailed outside the platform; record it like one sent here.
+    researcher = db.get(Researcher, batch.researcher_id) if batch.researcher_id else None
+    batch.invitation_to = researcher.email if researcher else None
+    batch.invitation_sent_at = datetime.now(timezone.utc)
     batch.state = FormBatchState.SENT.value
     db.commit()
     return {"state": "SENT", "publications": len(questions)}
@@ -151,7 +157,6 @@ def send_invitation(batch_id: int, payload: SendInvitationRequest, db: Session =
     except Exception:
         raise HTTPException(502, "SMTP server did not accept the message; check server logs")
     # An SMTP acceptance does not guarantee inbox delivery.
-    from datetime import datetime, timezone
     batch.invitation_to = researcher.email
     batch.invitation_sent_at = datetime.now(timezone.utc)
     batch.state = FormBatchState.SENT.value

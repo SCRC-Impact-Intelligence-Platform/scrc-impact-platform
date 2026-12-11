@@ -1,0 +1,25 @@
+# Demo only: SQL Server in a container on this machine (needs 4 GB+ RAM).
+# Enabled by COMPOSE_FILE=compose.yaml:compose.mssql.yaml in .env.
+services:
+  mssql:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD}
+    volumes:
+      - mssql-data:/var/opt/mssql
+    # Healthy once it accepts logins; also creates the scrc_impact database.
+    healthcheck:
+      test: /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$$MSSQL_SA_PASSWORD" -b -Q "IF DB_ID('scrc_impact') IS NULL CREATE DATABASE scrc_impact"
+      interval: 10s
+      retries: 30
+      start_period: 30s
+    restart: unless-stopped
+
+  backend:
+    depends_on:
+      mssql:
+        condition: service_healthy
+
+volumes:
+  mssql-data:
