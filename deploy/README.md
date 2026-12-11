@@ -17,6 +17,7 @@ outside; the backend is reachable only through the frontend's `/api` proxy.
 | An empty SQL Server database `scrc_impact` and a login for it | Campus DBAs | The login needs `db_datareader`, `db_datawriter` and `db_ddladmin` (the backend creates its tables on first start) |
 | SMTP relay authorization for the server | OIT | `mta.service.uci.edu` only accepts mail from authorized UCI hosts |
 | A shared SCRC Google account | SCRC | Owns the verification forms. A personal account takes the forms with it when the person leaves |
+| A Google Cloud project **owned by SCRC** (not a student), with the Google Forms API enabled. It holds both OAuth clients below and the Desktop client used for the Forms token | SCRC | Whoever owns the project controls sign-in and form creation. If it was made during development, add an SCRC Owner under IAM & Admin, or create a new project; switching only means changing `GOOGLE_CLIENT_ID` in `.env` and making a new Forms token |
 | Google OAuth consent screen set to **Internal** (or **In production**) | Google Cloud project owner | In *Testing*, Google expires the Forms token after 7 days |
 | A **Web application** OAuth client with Authorized JavaScript origin `https://<host>` | Google Cloud project owner | Sign in with Google |
 
@@ -59,10 +60,10 @@ scp .secrets/google_token.json <server>:scrc-impact-platform/deploy/secrets/
 cd deploy
 docker compose up -d --build
 curl https://<host>/api/health/db                                  # {"status":"ok"}
-docker compose exec backend python -m app.admin_cli add someone@uci.edu
+docker compose exec backend python -m app.admin_cli add someone@uci.edu   # the first admin
 ```
 
-Then sign in at `https://<host>` and add departments, resources and researchers. Once
+Then sign in at `https://<host>`, add the other admins on the Settings page, and add departments, resources and researchers. Once
 the researchers are in, run the first PubMed search, going back three years:
 
 ```bash
@@ -99,7 +100,7 @@ Staff can also click **Sync responses now** on the Verification Forms page.
 
 - **Logs:** `docker compose logs -f backend`
 - **Update:** `git pull && docker compose up -d --build`
-- **Admins:** `docker compose exec backend python -m app.admin_cli add|remove|list <email>`
+- **Admins:** on the Settings page, or `docker compose exec backend python -m app.admin_cli add|remove|list <email>`
 - **Backups:** the campus SQL Server's backups cover the data. Also keep a copy of
   `deploy/.env` and `deploy/secrets/`, which are not in Git.
 - **Schema changes:** there are no migrations. The backend creates missing tables on

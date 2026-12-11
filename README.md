@@ -54,6 +54,8 @@ Admins sign in with the **Sign in with Google** button, using their uci.edu acco
    With the Docker stack, set `GOOGLE_CLIENT_ID` and `SECRET_KEY` in the root `.env`, then
    `docker compose exec backend python -m app.admin_cli add you@uci.edu`.
 
+   After that, admins can add and remove other admins on the **Settings** page.
+
 ## Database
 
 The backend reads `DATABASE_URL` (environment variable, or `backend/.env`):

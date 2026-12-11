@@ -25,6 +25,7 @@ from app.api.attributions import router as attributions_router
 from app.api.reports import router as reports_router
 from app.api.departments import router as departments_router
 from app.api.dashboard import router as dashboard_router
+from app.api.settings import router as settings_router
 from app.models.forms import FormBatch, FormQuestion, SyncedFormResponse
 from app.models.publication_resource import PublicationResource  # noqa: F401
 
@@ -62,6 +63,7 @@ for _router in (
     reports_router,
     departments_router,
     dashboard_router,
+    settings_router,
 ):
     app.include_router(_router, dependencies=_admin)
 
