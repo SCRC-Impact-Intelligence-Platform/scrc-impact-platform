@@ -32,7 +32,8 @@ def send_smtp_message(*, to: str, subject: str, body: str) -> None:
     if not smtp_configured():
         raise RuntimeError("SMTP not enabled")
     allowed = {item.strip().lower() for item in os.environ["SMTP_ALLOWED_RECIPIENTS"].split(",") if item.strip()}
-    if to.lower() not in allowed:
+    # "*" allows any recipient: production, where every researcher must be reachable.
+    if "*" not in allowed and to.lower() not in allowed:
         raise ValueError("Recipient not in SMTP_ALLOWED_RECIPIENTS")
     sender = os.getenv("SMTP_FROM", "")
     if not sender or parseaddr(sender)[1] != sender:

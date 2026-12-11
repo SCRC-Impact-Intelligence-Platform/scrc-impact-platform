@@ -11,6 +11,14 @@ export class ApiError extends Error {
   }
 }
 
+type UnauthorizedListener = () => void
+let onUnauthorized: UnauthorizedListener | null = null
+
+/** Called whenever the API answers 401 (session missing or expired). */
+export function setUnauthorizedListener(listener: UnauthorizedListener | null) {
+  onUnauthorized = listener
+}
+
 export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(`${BASE}${path}`, {
     ...init,
@@ -19,6 +27,7 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
       ...init.headers,
     },
   })
+  if (response.status === 401 && !path.startsWith('/auth/')) onUnauthorized?.()
   if (!response.ok) {
     let message = `Request failed (${response.status})`
     try {

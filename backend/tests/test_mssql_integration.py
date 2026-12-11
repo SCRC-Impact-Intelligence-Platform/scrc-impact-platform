@@ -32,7 +32,7 @@ TEST_MSSQL_URL = os.environ.get("TEST_MSSQL_URL")
 TABLES = {
     "researchers", "resources", "publications", "publication_resources",
     "form_batches", "form_questions", "synced_form_responses",
-    "departments", "researcher_departments",
+    "departments", "researcher_departments", "admin_users",
 }
 ORCID_A = "0000-0002-8203-8891"
 ORCID_B = "0000-0001-5109-3700"
