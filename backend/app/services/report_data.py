@@ -145,12 +145,13 @@ def department_names(db: Session, publications: list[Publication]) -> dict[int, 
     """Each finding researcher's departments, as "A, B" sorted by name (researchers with none are left out)."""
     ids = sorted({p.first_discovered_researcher_id for p in publications} - {None})
     result: dict[int, list[str]] = {}
-    # A researcher's rows all fall in one batch, so each list stays in name order.
+    # Batched by researcher, so each researcher's departments come from one query, already sorted.
     for start in range(0, len(ids), _IN_BATCH):
+        batch = ids[start:start + _IN_BATCH]
         rows = db.execute(
             select(researcher_departments.c.researcher_id, Department.name)
             .join(Department, Department.id == researcher_departments.c.department_id)
-            .where(researcher_departments.c.researcher_id.in_(ids[start:start + _IN_BATCH]))
+            .where(researcher_departments.c.researcher_id.in_(batch))
             .order_by(Department.name)
         ).all()
         for researcher_id, name in rows:
