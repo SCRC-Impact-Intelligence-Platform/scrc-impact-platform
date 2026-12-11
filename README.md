@@ -23,6 +23,36 @@ npm run dev
 
 Open the frontend at <http://127.0.0.1:5173> and the API docs at <http://127.0.0.1:8000/docs>.
 
+### Signing in
+
+Admins sign in with the **Sign in with Google** button, using their uci.edu account
+(which goes through UCI's sign-on). Only emails on the admin list get in.
+
+1. In the Google Cloud project already used for Google Forms, open **Google Auth
+   Platform → Clients → Create client → Web application** and add the Authorized
+   JavaScript origins. Google matches them exactly, port included:
+   - `npm run dev`: `http://localhost`, `http://localhost:5173`, `http://127.0.0.1:5173`
+   - the Docker stack: `http://localhost:18080`, `http://127.0.0.1:18080` (or your `FRONTEND_PORT`)
+   - a server: `https://<host>`
+2. Put the client ID and a secret key in `backend/.env`, and the client ID in `frontend/.env`:
+
+   ```bash
+   # backend/.env
+   GOOGLE_CLIENT_ID=<id>.apps.googleusercontent.com
+   SECRET_KEY=<python3 -c "import secrets; print(secrets.token_urlsafe(48))">
+   # frontend/.env
+   VITE_GOOGLE_CLIENT_ID=<id>.apps.googleusercontent.com
+   ```
+
+3. Add yourself to the admin list (from `backend/`, with the environment activated):
+
+   ```bash
+   python -m app.admin_cli add you@uci.edu      # also: remove, list
+   ```
+
+   With the Docker stack, set `GOOGLE_CLIENT_ID` and `SECRET_KEY` in the root `.env`, then
+   `docker compose exec backend python -m app.admin_cli add you@uci.edu`.
+
 ## Database
 
 The backend reads `DATABASE_URL` (environment variable, or `backend/.env`):

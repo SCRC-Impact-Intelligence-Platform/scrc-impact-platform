@@ -1,4 +1,4 @@
-"""Local-only Forms management. Add administrator authorization before deployment."""
+"""Forms management. Every route requires a signed-in admin (see main.py)."""
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -15,7 +15,7 @@ from app.services.smtp_mail import send_smtp_message, smtp_configured, generate_
 from app.services.google_forms import create_google_form
 from app.services.form_sync_runner import sync_one_form, sync_all_forms
 
-router = APIRouter(prefix="/forms", tags=["Forms (local development)"])
+router = APIRouter(prefix="/forms", tags=["Forms"])
 
 
 @router.get("", response_model=list[FormBatchResponse])
@@ -131,7 +131,6 @@ def invitation_draft(batch_id: int, db: Session = Depends(get_db)):
 
 @router.post("/{batch_id}/send-invitation")
 def send_invitation(batch_id: int, payload: SendInvitationRequest, db: Session = Depends(get_db)):
-    # Local development only: do not expose this endpoint without administrator auth.
     if not smtp_configured():
         raise HTTPException(503, "SMTP sending disabled; configure and authorize it first")
     batch = db.get(FormBatch, batch_id)
