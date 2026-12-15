@@ -33,6 +33,17 @@ class SmtpInvitationTests(unittest.TestCase):
             send_smtp_message(to="unauthorized@example.edu", subject="SCRC", body="Hello")
         self.assertEqual(client.send_message.call_count, 1)
 
+    @patch.dict(os.environ, {
+        "SMTP_ENABLE_SEND": "true", "SMTP_ALLOWED_RECIPIENTS": "*",
+        "SMTP_FROM": "approved@uci.edu", "SMTP_HOST": "smtp.test.invalid",
+    }, clear=True)
+    @patch("app.services.smtp_mail.smtplib.SMTP")
+    def test_wildcard_allows_any_recipient(self, smtp):
+        client = MagicMock()
+        smtp.return_value.__enter__.return_value = client
+        send_smtp_message(to="anyone@example.edu", subject="SCRC", body="Hello")
+        client.send_message.assert_called_once()
+
 
 if __name__ == "__main__":
     unittest.main()

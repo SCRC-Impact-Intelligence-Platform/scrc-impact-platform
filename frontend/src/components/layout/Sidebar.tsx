@@ -49,7 +49,6 @@ export function Sidebar({ mobileOpen, onNavigate }: Props) {
         <div className="flex gap-2 items-center text-xs text-blue-100">
           <FlaskConical size={16} /> UC Irvine · SCRC
         </div>
-        <p className="mt-2 text-[11px] text-blue-200/70">Frontend scaffold · no live data</p>
       </div>
     </aside>
   )

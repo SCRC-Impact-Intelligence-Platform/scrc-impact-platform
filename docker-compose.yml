@@ -40,6 +40,9 @@ services:
     environment:
       # TrustServerCertificate: the local server uses a self-signed certificate.
       DATABASE_URL: mssql+pyodbc://sa:${MSSQL_SA_PASSWORD}@mssql:1433/${MSSQL_DATABASE:-scrc_impact}?driver=ODBC+Driver+18+for+SQL+Server&TrustServerCertificate=yes
+      # Sign in with Google (see README "Signing in").
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env (see .env.example)}
     volumes:
       # Google OAuth token (created by python -m app.google_auth); kept out of the image.
       - ./backend/.secrets:/srv/backend/.secrets
@@ -47,7 +50,10 @@ services:
       - "127.0.0.1:${BACKEND_PORT:-18000}:8000"
 
   frontend:
-    build: ./frontend
+    build:
+      context: ./frontend
+      args:
+        VITE_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
     depends_on:
       - backend
     ports:

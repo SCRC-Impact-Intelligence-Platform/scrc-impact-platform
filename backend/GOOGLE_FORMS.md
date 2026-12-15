@@ -1,6 +1,6 @@
 # Google Forms verification proof of concept
 
-**Local-only experimental integration. Do not expose these endpoints to the internet.** Existing API has no authentication. Use synthetic research data and a test Google account until UCI approval.
+> **Historical notes from the proof of concept.** The endpoints now live under `/forms`, require a signed-in admin, and are used from the Verification Forms page. For a deployed server see [deploy/README.md](../deploy/README.md). Use synthetic research data and a test Google account until UCI approval.
 
 ## Branch
 

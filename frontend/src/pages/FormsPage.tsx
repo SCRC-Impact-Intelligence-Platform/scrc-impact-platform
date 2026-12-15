@@ -62,6 +62,29 @@ export default function FormsPage() {
       await cache.invalidateQueries({ queryKey: ['publications'] })
     },
   })
+  const markSent = useMutation({
+    mutationFn: () => formsApi.markSent(activeBatch!),
+    onSuccess: async (result) => {
+      setActiveBatch(null)
+      setSubject('')
+      setBody('')
+      setSentNotice(
+        `Marked as sent. The form and ${result.publications} publication(s) are now SENT; responses are synced automatically.`,
+      )
+      await cache.invalidateQueries({ queryKey: ['forms'] })
+      await cache.invalidateQueries({ queryKey: ['publications'] })
+    },
+  })
+  const sync = useMutation({
+    mutationFn: formsApi.syncAll,
+    onSuccess: async (result) => {
+      const failed = result.failed.length ? `, ${result.failed.length} batch(es) failed` : ''
+      setSentNotice(
+        `Checked ${result.batches} sent form(s): ${result.processed} new response(s), ${result.invalid} invalid${failed}.`,
+      )
+      await cache.invalidateQueries()
+    },
+  })
   const selectedIds = Object.keys(selections).map(Number)
   const selectionsValid =
     selectedIds.length > 0 && selectedIds.every((id) => selections[id].length > 0)
@@ -205,8 +228,8 @@ export default function FormsPage() {
           Generate Google Form ({selectedIds.length} publications)
         </button>
         <p className="text-xs text-slate-500">
-          Each chosen publication requires at least one candidate resource. Form creation uses your
-          local Google OAuth credentials.
+          Each chosen publication requires at least one candidate resource. Forms are created with
+          the server's Google account.
         </p>
         {create.isError && <Feedback message={create.error.message} />}
         <Feedback message={error} />
@@ -227,8 +250,19 @@ export default function FormsPage() {
         </div>
       )}
       <div className="panel space-y-4 p-6">
-        <h2 className="text-lg font-semibold">Existing forms</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-semibold">Existing forms</h2>
+          <button
+            type="button"
+            className={secondaryButton}
+            disabled={sync.isPending}
+            onClick={() => sync.mutate()}
+          >
+            {sync.isPending ? 'Syncing…' : 'Sync responses now'}
+          </button>
+        </div>
         {batches.isError && <Feedback message={batches.error.message} />}
+        {sync.isError && <Feedback message={sync.error.message} />}
         {(batches.data ?? []).map((batch) => (
           <div
             className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 py-3"
@@ -290,6 +324,21 @@ export default function FormsPage() {
               Cancel
             </button>
             <button
+              className={secondaryButton}
+              disabled={send.isPending || markSent.isPending}
+              title="Use after emailing the copied draft yourself"
+              onClick={() => {
+                if (
+                  window.confirm(
+                    'Mark this form as sent? Use this only after you have emailed the invitation yourself.',
+                  )
+                )
+                  markSent.mutate()
+              }}
+            >
+              I emailed it myself
+            </button>
+            <button
               className={primaryButton}
               disabled={send.isPending || send.isSuccess}
               onClick={() => {
@@ -305,6 +354,7 @@ export default function FormsPage() {
             </button>
           </div>
           {send.isError && <Feedback message={send.error.message} />}
+          {markSent.isError && <Feedback message={markSent.error.message} />}
         </div>
       )}
     </section>
